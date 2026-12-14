@@ -44,7 +44,7 @@ was found, so this follows the paper's methodology. Pure Python standard library
 - Repair: instance graphs of the pattern in the KB, inverted lists on (column, value), cost = number of changed cells, k cheapest graphs.
 - Metrics: pattern precision/recall with partial credit 1/(s+1) for super-types; repair counted correct if the ground truth is in the top-k.
 
-## Where it differs from the paper (say so in your report)
+## Where it differs from the original paper 
 
 - Exact string matching (paper: Lucene string similarity, threshold 0.7). Dictionary KB (paper: Jena/SPARQL over Yago and DBpedia). No sub-property reasoning.
 - Brute-force enumeration of patterns from the top 4 candidates per variable instead of rank-join (rank-join yields the same top-k; it is only faster).
@@ -159,7 +159,7 @@ What holds in all three setups:
 - The configurations marked Pareto in `results/tradeoff.md` differ by setup and some differences are inside the CI, so read
   the frontier as indicative, not as a ranking.
 
-What this study cannot tell you:
+Limitations:
 
 - **Accuracy cost of hiding context.** Workers are simulated with accuracy independent of context. With a zero penalty,
   "minimal context" looks free; that is an artefact of the simulation, not a finding.
@@ -214,7 +214,7 @@ Caveats specific to this study:
   to the crowd, which our workloads do not reflect.
 - The accuracy cost of "minimal" context is still unmeasured (simulated workers), so its advantage here is an upper bound; the LLM-worker section describes how to measure it.
 
-## Interactive demo (for a demo paper)
+## Interactive demo
 
 A browser app, standard library only (no installs). One person plays the data owner, another (or the same person in a second tab) plays a crowd worker.
 
@@ -240,13 +240,6 @@ Tables (`katara/synth.py`, `katara/real_world.py`):
 
 To make figures for the paper: `pip install playwright && playwright install chromium`, then `python demo/make_screenshots.py patients` (or `players`). Screenshots land in `demo/shots/`; a set is included. The answers in that script are scripted, so use it for figures, not data.
 
-Limits, to state in the paper:
-- Workers other than the people you recruit are simulated, and the tradeoff chart is an estimate from simulation, not a measurement on people.
-- One job at a time, no login, nothing saved between runs. Do not use it on real sensitive data. `--host 0.0.0.0` lets other computers join as workers but exposes the app to your network.
-- The "typical question" preview shows one example question; a real job asks many, and the chart accounts for all of them.
-- The pipeline asks questions one at a time, so with several people answering, they wait on each other.
-- A small table (30 rows) keeps a live job to about 25 questions; larger tables ask more.
-
 ## Reproducing everything, and the report assets
 
 `./reproduce_all.sh` runs the tests and every experiment and rebuilds `report_assets/`. It takes about 6 minutes on a laptop-class
@@ -271,30 +264,14 @@ Checked: the project was copied into an empty directory with no results, everyth
 The tradeoff study (30 seeds) and the stress test (20 seeds) use different numbers of seeds, so the same configuration can show a
 slightly different recall in each (for example 0.698 vs 0.723 for "mask + skip both" in setup A). Quote each table from one source.
 
-## LLM-simulated workers (built and tested offline; **not yet run against a live model**)
+## LLM-simulated workers (built and tested offline)
 
 The simulated crowd assumes independent workers with a fixed accuracy, and the effect of hiding context was only an assumed
 penalty. This replaces those assumptions with an LLM that answers the same questions. It was written in a sandbox with no
 internet access, so everything is tested against a mock model; the real-API client (`AnthropicClient`) has not been exercised
-live. **No number in this README comes from an LLM.** Run the small smoke test first.
+live. **No number in this README comes from an LLM.** 
 
-What exists:
-
-- `katara/llm_worker.py`: `AnthropicClient`, `CachedClient` (on-disk cache so reruns are free and reproducible, plus a hard cap
-  on uncached calls, `BudgetExceeded`), prompts, strict parsing (unparseable replies are replaced by a random choice and
-  counted), and `LLMCrowd`, a drop-in for `SimulatedCrowd` that keeps the logging and worker assignment.
-- `katara/real_world.py`: 34 real countries with capitals, continents and languages, plus 14 other cities. The synthetic names
-  ("Valdoria") cannot be grounded by any model, so measuring on them would only test the column headers.
-- `calibrate_llm.py`: asks the LLM the same pattern-validation questions under every combination of context mode (all /
-  mask_sensitive / minimal) x headers (named / anonymous) x tuples shown (1 / 5) and reports per-call and majority accuracy with
-  Wilson 95% intervals. The anonymous-header condition is the one where context should matter, because with named headers the
-  answer can often be read off the column names.
-- `rerun_with_calibration.py`: feeds the measured accuracy per context mode back in as `Config.context_accuracy`, replacing
-  `context_penalty`, and compares pattern precision with and without it.
-- `run_llm_demo.py`: the whole pipeline with LLM workers next to the simulated crowd, so you can see whether "0.9 accurate,
-  independent errors" resembles a real model (false error flags, invalid replies).
-
-How to run it (in this order):
+How to run it:
 
 1. `pip install anthropic`, then set `ANTHROPIC_API_KEY`. The default model is `claude-haiku-5-5`; set `KATARA_LLM_MODEL` to
    change it, and check the name and pricing on your account. If a model rejects the temperature parameter, pass `--temperature none`.
@@ -305,23 +282,6 @@ How to run it (in this order):
 
 Cost control: every call goes through the cache and the `--max-calls` cap, which counts uncached calls only. The scripts print
 the exact number of calls before they start.
-
-What to expect, and how to read it (I do not know the results):
-
-- With real entities and informative headers, an LLM may answer almost every question correctly whatever the context, which
-  would mean hiding context costs nothing for this kind of data. That is a finding, but a conditional one.
-- With anonymous headers, accuracy should fall as context is removed, which gives you a measured accuracy-versus-context curve.
-- Either way, report the intervals: with n=10 per variable per condition they are wide.
-
-Caveats to state in the report:
-
-- An LLM is a proxy for crowd workers, not a measurement of them. Its errors are correlated across "workers" (same model; only
-  sampling temperature separates them), so a majority of three helps less than it would with independent humans.
-- The calibration is on public, well-known entities, and is transferred to the synthetic tables by assumption.
-- Relationship labels such as `hasCapital` carry meaning even when headers are anonymized.
-- Sending table rows to a hosted model is itself a disclosure to a third party, which is the problem this project studies. Use it
-  only on public data, never on a genuinely sensitive table.
-- Using an LLM as part of the experiment is a use of AI separate from AI-assisted coding; acknowledge both.
 
 ## Output of `python run_demo.py --show-question` (seed 7)
 
